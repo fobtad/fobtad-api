@@ -30,12 +30,12 @@ class HospitalDashboardController extends Controller
 
         $activeTrips = $bookings()
             ->whereIn('status', Booking::ACTIVE_STATUSES)
-            ->with(['patient', 'paramedic', 'ambulance', 'trip'])
+            ->with([HospitalBookingController::PATIENT_CONTACT, 'paramedic', 'ambulance', 'trip'])
             ->oldest('accepted_at')
             ->get();
 
         $recentBookings = $bookings()
-            ->with(['patient', 'paramedic', 'ambulance'])
+            ->with([HospitalBookingController::PATIENT_CONTACT, 'paramedic', 'ambulance'])
             ->latest()
             ->take(6)
             ->get();

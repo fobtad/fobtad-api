@@ -18,7 +18,14 @@ use Illuminate\Validation\ValidationException;
  */
 class HospitalBookingController extends Controller
 {
-    private const RELATIONS = ['patient', 'paramedic', 'ambulance', 'trip'];
+    /** Hospitals get only what the crew needs: who to call. Never email, home address or photo. */
+    public const PATIENT_CONTACT = 'patient:id,first_name,last_name,phone';
+
+    /** Shown on a single open booking (pending or active) so the crew can prepare. */
+    public const PATIENT_CARE = 'patient:id,first_name,last_name,phone,blood_group,genotype,allergies,existing_conditions,'
+        . 'emergency_contact_name,emergency_contact_phone,emergency_contact_relationship';
+
+    private const RELATIONS = [self::PATIENT_CONTACT, 'paramedic', 'ambulance', 'trip'];
 
     public function index(Request $request)
     {
@@ -67,6 +74,11 @@ class HospitalBookingController extends Controller
     public function show(Request $request, $id)
     {
         $booking = $this->query($request)->with(self::RELATIONS)->findOrFail($id);
+
+        // Medical details and emergency contact only while the job is open.
+        if ($booking->status === 'pending' || in_array($booking->status, Booking::ACTIVE_STATUSES, true)) {
+            $booking->load(self::PATIENT_CARE);
+        }
 
         return response()->json(['success' => true, 'data' => $booking]);
     }

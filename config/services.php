@@ -40,6 +40,14 @@ return [
     ],
 
     // Temporary onboarding page (/api/setup/hospital-user). Leave unset to disable it.
+    'backup' => [
+        'passphrase' => env('BACKUP_PASSPHRASE'),
+        'email'      => env('BACKUP_EMAIL'),
+        'keep_days'  => env('BACKUP_KEEP_DAYS', 14),
+        // An empty database used only by php artisan fobtad:backup-restore-test.
+        'restore_test_database' => env('BACKUP_RESTORE_TEST_DATABASE'),
+    ],
+
     'fobtad' => [
         'setup_key' => env('FOBTAD_SETUP_KEY'),
     ],
