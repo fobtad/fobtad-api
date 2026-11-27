@@ -193,6 +193,39 @@ class HospitalPortalTest extends TestCase
             ->assertOk()->assertJsonPath('data.pending', 2);
     }
 
+    public function test_hospitals_only_get_the_patient_details_the_crew_needs(): void
+    {
+        $this->patient->update([
+            'address' => '5 Home Street', 'blood_group' => 'O+', 'allergies' => 'Penicillin',
+            'emergency_contact_name' => 'Kehinde', 'emergency_contact_phone' => '+2340000000002',
+        ]);
+        $open = $this->makeBooking();
+        $done = $this->makeBooking(['status' => 'completed']);
+
+        Sanctum::actingAs($this->staff);
+
+        // Lists and the dashboard: name and phone only.
+        $row = $this->getJson('/api/v1/hospital/bookings')->assertOk()->json('data.data.0.patient');
+        $this->assertSame(['id', 'first_name', 'last_name', 'phone'], array_keys($row));
+        $dash = json_encode($this->getJson('/api/v1/hospital/dashboard')->assertOk()->json());
+        foreach (['p@test.test', '5 Home Street', 'Penicillin'] as $private) {
+            $this->assertStringNotContainsString($private, $dash);
+        }
+
+        // An open booking adds medical details and the emergency contact, never email or address.
+        $this->getJson("/api/v1/hospital/bookings/{$open->id}")->assertOk()
+            ->assertJsonPath('data.patient.allergies', 'Penicillin')
+            ->assertJsonPath('data.patient.blood_group', 'O+')
+            ->assertJsonPath('data.patient.emergency_contact_name', 'Kehinde')
+            ->assertJsonMissingPath('data.patient.email')
+            ->assertJsonMissingPath('data.patient.address');
+
+        // A finished booking goes back to name and phone.
+        $this->getJson("/api/v1/hospital/bookings/{$done->id}")->assertOk()
+            ->assertJsonMissingPath('data.patient.allergies')
+            ->assertJsonMissingPath('data.patient.email');
+    }
+
     public function test_dashboard_and_reports_respond(): void
     {
         $this->makeBooking();
