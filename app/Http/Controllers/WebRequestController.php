@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class WebRequestController extends Controller
 {
-    public const EMERGENCY_LINE = '0902 664 9796';
+    public const EMERGENCY_LINE = '0702 664 9796';
 
     public const GUEST_EMAIL_DOMAIN = '@guest.fobtad.com';
 
