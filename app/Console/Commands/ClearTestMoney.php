@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Models\Booking;
 use App\Models\Earning;
+use App\Models\OrgWallet;
+use App\Models\OrgWalletTransaction;
 use App\Models\Payment;
 use App\Models\Payout;
 use App\Models\ProviderWallet;
@@ -42,6 +44,8 @@ class ClearTestMoney extends Command
             ['Patient wallets with a balance', Wallet::where('balance', '!=', 0)->count(), number_format(Wallet::sum('balance'), 2)],
             ['Provider wallets with a balance', ProviderWallet::where('balance', '!=', 0)->count(), number_format(ProviderWallet::sum('balance'), 2)],
             ['Wallet transactions', WalletTransaction::count(), ''],
+            ['Hospital wallets with a balance', OrgWallet::where('balance', '!=', 0)->count(), number_format(OrgWallet::sum('balance'), 2)],
+            ['Hospital wallet transactions', OrgWalletTransaction::count(), ''],
             ['Payments', Payment::count(), number_format(Payment::where('status', 'success')->sum('amount'), 2) . ' paid'],
             ['Earnings', Earning::count(), number_format(Earning::sum('net'), 2) . ' net'],
             ['Payouts', Payout::count(), number_format(Payout::sum('amount'), 2)],
@@ -68,6 +72,8 @@ class ClearTestMoney extends Command
             Payout::query()->delete();
             Payment::query()->delete();
             WalletTransaction::query()->delete();
+            OrgWalletTransaction::query()->delete();
+            OrgWallet::query()->update(['balance' => 0]);
             Wallet::query()->update(['balance' => 0]);
             ProviderWallet::query()->update(['balance' => 0]);
             $finished->update(['payment_status' => 'waived', 'amount_paid' => 0]);
@@ -83,6 +89,7 @@ class ClearTestMoney extends Command
         $live = fn($row, $field) => (data_get($row->{$field}, 'domain')) === 'live';
 
         return Payment::whereNotNull('paystack_response')->get(['paystack_response'])->contains(fn($p) => $live($p, 'paystack_response'))
-            || WalletTransaction::whereNotNull('meta')->get(['meta'])->contains(fn($t) => $live($t, 'meta'));
+            || WalletTransaction::whereNotNull('meta')->get(['meta'])->contains(fn($t) => $live($t, 'meta'))
+            || OrgWalletTransaction::whereNotNull('meta')->get(['meta'])->contains(fn($t) => $live($t, 'meta'));
     }
 }
