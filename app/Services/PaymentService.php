@@ -7,6 +7,7 @@ use App\Models\Earning;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\PlatformSetting;
+use App\Models\VirtualAccount;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use Illuminate\Support\Facades\DB;
@@ -291,7 +292,60 @@ class PaymentService
             $this->completeWalletFunding($reference, $tx);
         } elseif (str_starts_with($reference, 'PAY-')) {
             $this->completeCardPayment($reference, $tx);
+        } elseif (($tx['channel'] ?? $tx['authorization']['channel'] ?? null) === 'dedicated_nuban') {
+            $this->creditBankTransfer($reference);
         }
+    }
+
+    /**
+     * A transfer into a patient's dedicated account number. Confirmed with Paystack,
+     * then credited to the wallet that owns the receiving account, at most once.
+     */
+    public function creditBankTransfer(string $reference): void
+    {
+        $tx = $this->verifyWithPaystack($reference);
+
+        if (($tx['status'] ?? null) !== 'success' || strtoupper($tx['currency'] ?? '') !== 'NGN'
+            || ($tx['channel'] ?? $tx['authorization']['channel'] ?? null) !== 'dedicated_nuban') {
+            return;
+        }
+
+        $accountNumber = $tx['authorization']['receiver_bank_account_number'] ?? null;
+        $account = ($accountNumber ? VirtualAccount::where('account_number', $accountNumber)->first() : null)
+            ?? VirtualAccount::where('customer_code', $tx['customer']['customer_code'] ?? '-')->latest()->first();
+
+        if (!$account) {
+            \Illuminate\Support\Facades\Log::warning("Bank transfer {$reference} has no matching wallet account.");
+            return;
+        }
+
+        $amount = round(((int) ($tx['amount'] ?? 0)) / 100, 2);
+        if ($amount <= 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($account, $reference, $amount, $tx) {
+            $wallet = Wallet::lockForUpdate()->find($account->wallet_id);
+            if (!$wallet || WalletTransaction::where('reference', $reference)->exists()) {
+                return;
+            }
+
+            $before = (float) $wallet->balance;
+            $after  = round($before + $amount, 2);
+            $wallet->update(['balance' => $after]);
+            $wallet->transactions()->create([
+                'type' => 'credit', 'amount' => $amount, 'balance_before' => $before, 'balance_after' => $after,
+                'reference' => $reference, 'description' => 'Bank transfer to ' . $account->account_number,
+                'source' => 'bank_transfer', 'status' => 'success',
+                'meta' => [
+                    'channel'     => 'dedicated_nuban',
+                    'paystack_id' => $tx['id'] ?? null,
+                    'domain'      => $tx['domain'] ?? null,
+                    'sender_name' => $tx['authorization']['sender_name'] ?? null,
+                    'sender_bank' => $tx['authorization']['sender_bank'] ?? null,
+                ],
+            ]);
+        });
     }
 
     private function assertCharge(array $tx, float $expectedNaira): void
