@@ -208,7 +208,7 @@ class PaymentService
                     'status'         => 'success',
                     'balance_before' => $before,
                     'balance_after'  => $after,
-                    'meta'           => ['channel' => $tx['channel'] ?? null, 'paystack_id' => $tx['id'] ?? null],
+                    'meta'           => ['channel' => $tx['channel'] ?? null, 'paystack_id' => $tx['id'] ?? null, 'domain' => $tx['domain'] ?? null],
                 ]);
             }
 
