@@ -42,19 +42,9 @@ Route::get('/v1/health', fn() => response()->json([
     'timestamp' => now(),
 ]));
 
-Route::get('/clear-cache', function () {
-    Artisan::call('route:clear');
-    Artisan::call('config:clear');
-    Artisan::call('cache:clear');
-    return 'Cache cleared';
-});
-
-Route::get('/run-migrate', function () {
-    if (request()->get('key') !== 'fobtad2026')
-        abort(403);
-    Artisan::call('migrate', ['--force' => true]);
-    return Artisan::output();
-});
+// Run after cPanel "Update from Remote": reloads settings and runs migrations (DEPLOY_KEY in .env).
+Route::get('/deploy', [\App\Http\Controllers\DeployController::class, 'form']);
+Route::post('/deploy', [\App\Http\Controllers\DeployController::class, 'run'])->middleware('throttle:5,1');
 
 
 // ── Partner API: hospitals request ambulances from their own systems (API key auth) ──
