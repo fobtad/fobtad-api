@@ -21,6 +21,15 @@ class PlatformSetting extends Model
         'commission_percent' => 10,
         'cancellation_fee'   => 0,
         'payout_interval_days' => 7,
+        // Hospitals requesting ambulances through the partner API (B2B rate card)
+        'partner_cancellation_fee' => 0,
+        'partner_rates' => [
+            'emergency'  => ['base' => 5000, 'per_km' => 450, 'floor' => 15000],
+            'standard'   => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],
+            'advanced'   => ['base' => 5000, 'per_km' => 450, 'floor' => 15000],
+            'wheelchair' => ['base' => 4000, 'per_km' => 320, 'floor' => 10000],
+            'maternal'   => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],
+        ],
         'rates' => [
             // Ambulance rides (ride_type)
             'standard'       => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],

@@ -149,6 +149,17 @@ class HospitalBookingController extends Controller
             ->where('status', 'pending')
             ->findOrFail($id);
 
+        // A hospital's partner-API request isn't cancelled when one hospital can't take it:
+        // it goes back to FOBTAD to dispatch elsewhere.
+        if ($booking->source === 'api') {
+            $booking->update([
+                'hospital_id' => null,
+                'notes'       => trim($booking->notes . ' Declined by ' . $request->user()->hospital->name . '.'),
+            ]);
+
+            return response()->json(['success' => true, 'message' => 'Booking declined. FOBTAD will dispatch it elsewhere.']);
+        }
+
         $booking->update([
             'status'              => 'cancelled',
             'cancelled_at'        => now(),

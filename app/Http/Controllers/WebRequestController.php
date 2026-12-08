@@ -196,7 +196,7 @@ class WebRequestController extends Controller
     }
 
     /** A background account so the trip has a patient; they can claim it by signing up in the app later. */
-    private static function createGuestPatient(string $name, string $phone): Patient
+    public static function createGuestPatient(string $name, string $phone): Patient
     {
         $parts = preg_split('/\s+/', trim($name), 2);
 

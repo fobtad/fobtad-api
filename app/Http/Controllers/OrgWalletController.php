@@ -26,6 +26,9 @@ class OrgWalletController extends Controller
             'success' => true,
             'data' => [
                 'balance'         => $wallet->balance,
+                'reserved'        => $wallet->held,
+                'available'       => $wallet->available(),
+                'credit_limit'    => $wallet->credit_limit,
                 'currency'        => $wallet->currency,
                 'status'          => $wallet->status,
                 'virtual_account' => $wallet->virtualAccounts()->where('status', 'active')->latest()->first(),

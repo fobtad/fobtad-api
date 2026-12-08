@@ -8,6 +8,8 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\EarningsController;
 use App\Http\Controllers\OrgWalletController;
+use App\Http\Controllers\Partner\PartnerRequestController;
+use App\Http\Controllers\Hospital\PartnerKeyController;
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\WebRequestController;
 use App\Http\Controllers\Admin\AdminAuthController;
@@ -54,6 +56,16 @@ Route::get('/run-migrate', function () {
     return Artisan::output();
 });
 
+
+// ── Partner API: hospitals request ambulances from their own systems (API key auth) ──
+Route::prefix('v1/partner')->middleware(['partner.key', 'throttle:120,1'])->group(function () {
+    Route::get('/wallet', [PartnerRequestController::class, 'wallet']);
+    Route::post('/quote', [PartnerRequestController::class, 'quote']);
+    Route::get('/requests', [PartnerRequestController::class, 'index']);
+    Route::post('/requests', [PartnerRequestController::class, 'store'])->middleware('throttle:30,1');
+    Route::get('/requests/{reference}', [PartnerRequestController::class, 'show']);
+    Route::post('/requests/{reference}/cancel', [PartnerRequestController::class, 'cancel']);
+});
 
 // ── TEMPORARY hospital onboarding page — disabled unless FOBTAD_SETUP_KEY is set ──
 Route::get('/setup/hospital-user', [SetupController::class, 'form']);
@@ -162,6 +174,12 @@ Route::prefix('v1/hospital')->middleware(['auth:sanctum', 'user.type:hospital'])
     Route::get('/wallet/verify/{reference}', [OrgWalletController::class, 'verify'])->middleware('throttle:30,1');
     Route::post('/wallet/virtual-account', [OrgWalletController::class, 'virtualAccount'])->middleware('throttle:5,1');
 
+    // Partner API keys and requests sent through the API
+    Route::get('/api-keys', [PartnerKeyController::class, 'index']);
+    Route::post('/api-keys', [PartnerKeyController::class, 'store'])->middleware('throttle:10,1');
+    Route::delete('/api-keys/{id}', [PartnerKeyController::class, 'destroy']);
+    Route::get('/partner-requests', [PartnerKeyController::class, 'requests']);
+
     // Bookings
     Route::get('/bookings', [HospitalBookingController::class, 'index']);
     Route::get('/bookings/summary', [HospitalBookingController::class, 'summary']);
@@ -247,6 +265,8 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.type:admin'])->grou
     Route::get('/hospitals', [AdminOrganisationController::class, 'hospitals']);
     Route::get('/hospitals/{id}', [AdminOrganisationController::class, 'hospital']);
     Route::put('/hospitals/{id}/status', [AdminOrganisationController::class, 'setHospitalStatus']);
+    Route::get('/hospitals/{id}/wallet', [\App\Http\Controllers\Admin\AdminOrgWalletController::class, 'show']);
+    Route::put('/hospitals/{id}/wallet', [\App\Http\Controllers\Admin\AdminOrgWalletController::class, 'update']);
     Route::get('/providers', [AdminOrganisationController::class, 'providers']);
     Route::get('/providers/{id}', [AdminOrganisationController::class, 'provider']);
     Route::put('/providers/{id}/status', [AdminOrganisationController::class, 'setProviderStatus']);
