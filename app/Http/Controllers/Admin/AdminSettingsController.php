@@ -34,7 +34,24 @@ class AdminSettingsController extends AdminController
             'rates.*.base'         => 'required_with:rates|numeric|min:0',
             'rates.*.per_km'       => 'required_with:rates|numeric|min:0',
             'rates.*.floor'        => 'required_with:rates|numeric|min:0',
+            'partner_cancellation_fee'     => 'sometimes|numeric|min:0|max:100000',
+            'partner_rates'                => 'sometimes|array',
+            'partner_rates.*'              => 'array',
+            'partner_rates.*.base'         => 'required_with:partner_rates|numeric|min:0',
+            'partner_rates.*.per_km'       => 'required_with:partner_rates|numeric|min:0',
+            'partner_rates.*.floor'        => 'required_with:partner_rates|numeric|min:0',
         ]);
+
+        if (isset($data['partner_rates'])) {
+            $unknown = array_diff(array_keys($data['partner_rates']), array_keys(PlatformSetting::DEFAULTS['partner_rates']));
+            if ($unknown) {
+                return response()->json(['success' => false, 'message' => 'Unknown hospital rate: ' . implode(', ', $unknown)], 422);
+            }
+            $data['partner_rates'] = array_map(
+                fn($r) => ['base' => (float) $r['base'], 'per_km' => (float) $r['per_km'], 'floor' => (float) $r['floor']],
+                [...PlatformSetting::get('partner_rates'), ...$data['partner_rates']],
+            );
+        }
 
         if (isset($data['rates'])) {
             $unknown = array_diff(array_keys($data['rates']), $rateKeys);

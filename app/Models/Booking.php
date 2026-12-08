@@ -13,6 +13,7 @@ class Booking extends Model
 
     protected $fillable = [
         'reference', 'tracking_token', 'source', 'patient_id', 'hospital_id', 'provider_id',
+        'requester_hospital_id', 'external_reference',
         'paramedic_id', 'ambulance_id', 'driver_id', 'tow_truck_id',
         'type', 'status',
         'pickup_address', 'pickup_latitude', 'pickup_longitude',
@@ -57,6 +58,20 @@ class Booking extends Model
             $booking->reference = strtoupper(substr($booking->type, 0, 3))
                 . '-' . date('Y') . '-' . str_pad(rand(1, 99999), 5, '0', STR_PAD_LEFT);
         });
+
+        // Partner-API bookings bill the requesting hospital's wallet whenever the status lands on completed/cancelled.
+        static::updated(function ($booking) {
+            if ($booking->source !== 'api' || !$booking->requester_hospital_id || !$booking->wasChanged('status')) {
+                return;
+            }
+            $billing = app(\App\Services\PartnerBookingService::class);
+            match ($booking->status) {
+                'completed' => $billing->completed($booking),
+                'cancelled' => $billing->cancelled($booking),
+                'pending'   => $booking->getOriginal('status') === 'cancelled' ? $billing->reopened($booking) : null,
+                default     => null,
+            };
+        });
     }
 
     /** Free the assigned paramedic/ambulance (or driver/tow truck) once the job ends. */
@@ -87,6 +102,7 @@ class Booking extends Model
 
     public function patient()    { return $this->belongsTo(Patient::class); }
     public function hospital()   { return $this->belongsTo(Hospital::class); }
+    public function requesterHospital() { return $this->belongsTo(Hospital::class, 'requester_hospital_id'); }
     public function provider()   { return $this->belongsTo(Provider::class); }
     public function paramedic()  { return $this->belongsTo(Paramedic::class); }
     public function ambulance()  { return $this->belongsTo(Ambulance::class); }

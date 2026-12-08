@@ -33,6 +33,11 @@ class PaymentService
     /** Charge the wallet for a finished (or fee-bearing cancelled) booking. */
     public function settle(Booking $booking): void
     {
+        // Partner-API bookings are paid from the requesting hospital's wallet (PartnerBookingService).
+        if ($booking->source === 'api' && $booking->requester_hospital_id) {
+            return;
+        }
+
         DB::transaction(function () use ($booking) {
             $booking = Booking::lockForUpdate()->find($booking->id);
 

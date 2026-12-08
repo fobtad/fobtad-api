@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Booking;
 use App\Models\Earning;
 use App\Models\OrgWallet;
+use App\Models\OrgWalletHold;
 use App\Models\OrgWalletTransaction;
 use App\Models\Payment;
 use App\Models\Payout;
@@ -73,7 +74,8 @@ class ClearTestMoney extends Command
             Payment::query()->delete();
             WalletTransaction::query()->delete();
             OrgWalletTransaction::query()->delete();
-            OrgWallet::query()->update(['balance' => 0]);
+            OrgWalletHold::query()->delete();
+            OrgWallet::query()->update(['balance' => 0, 'held' => 0]);
             Wallet::query()->update(['balance' => 0]);
             ProviderWallet::query()->update(['balance' => 0]);
             $finished->update(['payment_status' => 'waived', 'amount_paid' => 0]);

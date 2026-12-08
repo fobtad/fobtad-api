@@ -238,6 +238,15 @@ class AdminBookingController extends AdminController
             'reason' => 'required|string|max:255',
         ]);
 
+        // Partner-API bookings were paid from the requesting hospital's wallet: refund it there.
+        if ($booking->source === 'api' && $booking->requester_hospital_id) {
+            app(\App\Services\OrgWalletService::class)->refund(
+                $booking, (float) $data['amount'], "Refund for booking {$booking->reference}: {$data['reason']}", $request->user()->email,
+            );
+
+            return response()->json(['success' => true, 'message' => 'Refund credited to the hospital\'s wallet.']);
+        }
+
         DB::transaction(function () use ($booking, $data, $request) {
             $wallet = Wallet::lockForUpdate()->firstOrCreate(
                 ['patient_id' => $booking->patient_id],
@@ -262,7 +271,9 @@ class AdminBookingController extends AdminController
     /** What the patient paid minus refunds already given for this booking. */
     private function refundable(Booking $booking): float
     {
-        $refunded = WalletTransaction::where('source', 'refund')->where('meta->booking_id', $booking->id)->sum('amount');
+        $refunded = $booking->source === 'api' && $booking->requester_hospital_id
+            ? \App\Models\OrgWalletTransaction::where('source', 'refund')->where('meta->booking_id', $booking->id)->sum('amount')
+            : WalletTransaction::where('source', 'refund')->where('meta->booking_id', $booking->id)->sum('amount');
 
         return round($booking->amount_paid - $refunded, 2);
     }

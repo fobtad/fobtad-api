@@ -54,6 +54,16 @@ class FareCalculator
         return 0;
     }
 
+    /** Hospital partner-API fare from the separate B2B rate card. */
+    public static function partnerFare(string $type, ?string $ambulanceType, float $distanceKm): float
+    {
+        $rates = PlatformSetting::get('partner_rates');
+        $rate  = $rates[$ambulanceType ?? ''] ?? $rates[$type] ?? $rates['standard'] ?? PlatformSetting::DEFAULTS['partner_rates']['standard'];
+        $raw   = $rate['base'] + max(0, $distanceKm) * $rate['per_km'];
+
+        return (float) (ceil(max($rate['floor'], $raw) / 100) * 100);
+    }
+
     public static function forBooking(string $type, ?string $rideType, ?float $pLat, ?float $pLng, ?float $dLat, ?float $dLng, ?Hospital $hospital = null): float
     {
         return static::fare(static::rateKey($type, $rideType), static::distanceKm($pLat, $pLng, $dLat, $dLng, $hospital));

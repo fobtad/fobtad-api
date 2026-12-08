@@ -7,9 +7,15 @@ use Illuminate\Database\Eloquent\Model;
 /** Prepaid balance of a hospital or provider. Change it only through OrgWalletService. */
 class OrgWallet extends Model
 {
-    protected $fillable = ['owner_type', 'owner_id', 'balance', 'currency', 'status'];
+    protected $fillable = ['owner_type', 'owner_id', 'balance', 'held', 'credit_limit', 'currency', 'status'];
 
-    protected $casts = ['balance' => 'float'];
+    protected $casts = ['balance' => 'float', 'held' => 'float', 'credit_limit' => 'float'];
+
+    /** What can be spent now: balance minus money reserved for open bookings. */
+    public function available(): float
+    {
+        return round($this->balance - $this->held, 2);
+    }
 
     public function transactions()
     {

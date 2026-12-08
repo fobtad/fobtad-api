@@ -2,9 +2,11 @@
 // app/Services/OrgWalletService.php
 namespace App\Services;
 
+use App\Models\Booking;
 use App\Models\Hospital;
 use App\Models\OrgVirtualAccount;
 use App\Models\OrgWallet;
+use App\Models\OrgWalletHold;
 use App\Models\OrgWalletTransaction;
 use App\Models\Provider;
 use Illuminate\Support\Facades\DB;
@@ -215,6 +217,95 @@ class OrgWalletService
                 'status' => 'success', 'meta' => $meta ?: null,
             ]);
         });
+    }
+
+    // ── Partner API bookings: reserve, charge, release ──
+
+    /**
+     * Reserve the fare for a hospital's request. Emergencies may use the hospital's credit limit;
+     * anything else needs the money available now. Throws DomainException when it can't be covered.
+     */
+    public function hold(OrgWallet $wallet, Booking $booking, float $amount, bool $emergency): OrgWalletHold
+    {
+        return DB::transaction(function () use ($wallet, $booking, $amount, $emergency) {
+            $wallet = OrgWallet::lockForUpdate()->findOrFail($wallet->id);
+            $existing = OrgWalletHold::where('booking_id', $booking->id)->lockForUpdate()->first();
+            if ($existing && $existing->status !== 'released') {
+                return $existing;
+            }
+            if ($wallet->status !== 'active') {
+                throw new \DomainException('Your FOBTAD wallet is frozen. Contact FOBTAD.');
+            }
+
+            $room = $wallet->available() + ($emergency ? $wallet->credit_limit : 0);
+            if ($room < $amount) {
+                throw new \DomainException($emergency
+                    ? 'Your wallet balance and credit limit don\'t cover this request. Top up your FOBTAD wallet, or call FOBTAD.'
+                    : 'Insufficient wallet balance. Top up your FOBTAD wallet and try again.');
+            }
+
+            $wallet->update(['held' => round($wallet->held + $amount, 2)]);
+
+            if ($existing) { // a cancelled booking reopened by FOBTAD: reserve again
+                $existing->update(['amount' => $amount, 'status' => 'held', 'captured_amount' => null]);
+                return $existing;
+            }
+
+            return OrgWalletHold::create(['org_wallet_id' => $wallet->id, 'booking_id' => $booking->id, 'amount' => $amount, 'status' => 'held']);
+        });
+    }
+
+    /** Take $charge (the final fare, or a cancellation fee) and release the rest of the hold. Once only. */
+    public function capture(Booking $booking, float $charge, string $description): ?OrgWalletTransaction
+    {
+        return DB::transaction(function () use ($booking, $charge, $description) {
+            $hold = OrgWalletHold::where('booking_id', $booking->id)->lockForUpdate()->first();
+            if (!$hold || $hold->status !== 'held') {
+                return null;
+            }
+            $wallet = OrgWallet::lockForUpdate()->findOrFail($hold->org_wallet_id);
+
+            $charge = round(max(0, $charge), 2);
+            $wallet->held = max(0, round($wallet->held - $hold->amount, 2));
+            $hold->update(['status' => $charge > 0 ? 'captured' : 'released', 'captured_amount' => $charge]);
+
+            if ($charge <= 0) {
+                $wallet->save();
+                return null;
+            }
+
+            // May go below zero for emergencies covered by the credit limit.
+            $before = $wallet->balance;
+            $wallet->balance = round($before - $charge, 2);
+            $wallet->save();
+
+            return $wallet->transactions()->create([
+                'type' => 'debit', 'amount' => $charge, 'balance_before' => $before, 'balance_after' => $wallet->balance,
+                'reference' => 'BKG-' . $booking->reference, 'description' => $description, 'source' => 'service_charge',
+                'status' => 'success', 'meta' => ['booking_id' => $booking->id],
+            ]);
+        });
+    }
+
+    /** Give money back to the hospital that paid for a partner-API booking. */
+    public function refund(Booking $booking, float $amount, string $description, string $by): OrgWalletTransaction
+    {
+        return DB::transaction(function () use ($booking, $amount, $description, $by) {
+            $wallet = OrgWallet::lockForUpdate()->findOrFail($this->walletFor($booking->requesterHospital)->id);
+            $before = $wallet->balance;
+            $wallet->update(['balance' => round($before + $amount, 2)]);
+
+            return $wallet->transactions()->create([
+                'type' => 'credit', 'amount' => $amount, 'balance_before' => $before, 'balance_after' => $wallet->balance,
+                'reference' => 'RFD-' . strtoupper(Str::random(12)), 'description' => $description, 'source' => 'refund',
+                'status' => 'success', 'created_by' => $by, 'meta' => ['booking_id' => $booking->id],
+            ]);
+        });
+    }
+
+    public function release(Booking $booking): void
+    {
+        $this->capture($booking, 0, '');
     }
 
     private function confirmedCharge(string $reference): array
