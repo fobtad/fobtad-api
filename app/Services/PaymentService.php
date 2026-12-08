@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  */
 class PaymentService
 {
-    public function __construct(private PaystackService $paystack)
+    public function __construct(private PaystackService $paystack, private OrgWalletService $orgWallets)
     {
     }
 
@@ -292,6 +292,8 @@ class PaymentService
             $this->completeWalletFunding($reference, $tx);
         } elseif (str_starts_with($reference, 'PAY-')) {
             $this->completeCardPayment($reference, $tx);
+        } elseif (str_starts_with($reference, 'OWL-')) {
+            $this->orgWallets->completeCardFunding($reference);
         } elseif (($tx['channel'] ?? $tx['authorization']['channel'] ?? null) === 'dedicated_nuban') {
             $this->creditBankTransfer($reference);
         }
@@ -311,8 +313,12 @@ class PaymentService
         }
 
         $accountNumber = $tx['authorization']['receiver_bank_account_number'] ?? null;
-        $account = ($accountNumber ? VirtualAccount::where('account_number', $accountNumber)->first() : null)
-            ?? VirtualAccount::where('customer_code', $tx['customer']['customer_code'] ?? '-')->latest()->first();
+        // Match the receiving account number first (patient, then organisation); the customer code is a fallback.
+        $account = $accountNumber ? VirtualAccount::where('account_number', $accountNumber)->first() : null;
+        if (!$account && $this->orgWallets->creditBankTransfer($reference, $tx)) {
+            return;
+        }
+        $account ??= VirtualAccount::where('customer_code', $tx['customer']['customer_code'] ?? '-')->latest()->first();
 
         if (!$account) {
             \Illuminate\Support\Facades\Log::warning("Bank transfer {$reference} has no matching wallet account.");

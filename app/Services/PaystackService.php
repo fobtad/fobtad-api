@@ -19,7 +19,8 @@ class PaystackService
         string $email,
         float $amount,
         string $reference,
-        array $metadata = []
+        array $metadata = [],
+        ?string $callbackUrl = null
     ): array {
         if (!$this->secretKey) {
             return ['status' => false, 'message' => 'Payments are not configured yet.'];
@@ -34,7 +35,7 @@ class PaystackService
                     'reference' => $reference,
                     'currency' => 'NGN',
                     'metadata' => $metadata,
-                    'callback_url' => config('app.url') . '/api/v1/payments/callback',
+                    'callback_url' => $callbackUrl ?: config('app.url') . '/api/v1/payments/callback',
                 ]);
 
         return $response->json();
@@ -68,6 +69,18 @@ class PaystackService
                 ]);
 
         return $response->json();
+    }
+
+    /** A Paystack customer for an organisation (hospital/provider), keyed by its email. */
+    public function createOrgCustomer(string $email, string $firstName, string $lastName, string $phone): array
+    {
+        $response = Http::withHeaders([
+            'Authorization' => "Bearer {$this->secretKey}",
+        ])->post("{$this->baseUrl}/customer", [
+            'email' => $email, 'first_name' => $firstName, 'last_name' => $lastName, 'phone' => $phone,
+        ]);
+
+        return $response->json() ?? ['status' => false];
     }
 
     public function getCustomer(string $emailOrCode): array

@@ -7,6 +7,7 @@ use App\Http\Controllers\TripController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\EarningsController;
+use App\Http\Controllers\OrgWalletController;
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\WebRequestController;
 use App\Http\Controllers\Admin\AdminAuthController;
@@ -154,6 +155,12 @@ Route::prefix('v1/hospital')->middleware(['auth:sanctum', 'user.type:hospital'])
     Route::get('/earnings', [EarningsController::class, 'index']);
     Route::put('/bank-account', [EarningsController::class, 'updateBank']);
     Route::post('/payouts', [EarningsController::class, 'requestPayout'])->middleware('throttle:5,1');
+
+    // Prepaid wallet
+    Route::get('/wallet', [OrgWalletController::class, 'show']);
+    Route::post('/wallet/fund', [OrgWalletController::class, 'fund'])->middleware('throttle:10,1');
+    Route::get('/wallet/verify/{reference}', [OrgWalletController::class, 'verify'])->middleware('throttle:30,1');
+    Route::post('/wallet/virtual-account', [OrgWalletController::class, 'virtualAccount'])->middleware('throttle:5,1');
 
     // Bookings
     Route::get('/bookings', [HospitalBookingController::class, 'index']);
