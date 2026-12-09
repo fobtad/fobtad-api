@@ -216,4 +216,31 @@ class PartnerApiTest extends TestCase
         $this->putJson("/api/v1/admin/hospitals/{$this->requester->id}/wallet", ['credit_limit' => 200000])->assertOk();
         $this->assertEquals(200000, $wallet->fresh()->credit_limit);
     }
+
+    public function test_admin_finance_tracks_hospital_wallets(): void
+    {
+        $wallet = $this->fund(100000);
+        $wallet->transactions()->create(['type' => 'credit', 'amount' => 100000, 'reference' => 'OWL-T1', 'description' => 'Wallet top-up by card', 'source' => 'card', 'status' => 'success']);
+        $wallet->transactions()->create(['type' => 'credit', 'amount' => 5000, 'reference' => 'OWL-T2', 'description' => 'Abandoned', 'source' => 'card', 'status' => 'pending']);
+        $this->request()->assertCreated();
+        $booking = Booking::where('source', 'api')->first();
+        $booking->update(['status' => 'completed', 'completed_at' => now()]);
+
+        Sanctum::actingAs(Admin::create(['first_name' => 'A', 'last_name' => 'F', 'email' => 'f@fobtad.test', 'password' => Hash::make('secret12345'), 'role' => 'support']));
+
+        $rows = collect($this->getJson('/api/v1/admin/finance/hospital-wallets')->assertOk()->json('data.data'));
+        $this->assertEquals(100000 - $booking->fare, $rows->firstWhere('name', 'Clinic A')['balance']);
+        $this->assertEquals(0, $rows->firstWhere('name', 'Hospital B')['balance']);
+
+        $tx = $this->getJson('/api/v1/admin/finance/hospital-wallet-transactions')->assertOk()->json('data.data');
+        $this->assertEquals(['Clinic A', 'Clinic A'], array_column($tx, 'hospital_name'));
+        $this->assertEquals(['service_charge', 'card'], array_column($tx, 'source'));
+
+        $sum = $this->getJson('/api/v1/admin/finance/summary')->assertOk()->json('data');
+        $this->assertEquals([100000, $booking->fare], [$sum['hospital_topups'], $sum['hospital_charges']]);
+
+        $wallet->update(['balance' => -2000]);
+        $this->assertEquals(1, $this->getJson('/api/v1/admin/finance/hospital-wallets?filter=owing')->json('data.total'));
+        $this->assertEquals(2000, $this->getJson('/api/v1/admin/finance/summary')->json('data.hospital_owing'));
+    }
 }
