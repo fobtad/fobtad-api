@@ -239,6 +239,10 @@ class PartnerApiTest extends TestCase
         $sum = $this->getJson('/api/v1/admin/finance/summary')->assertOk()->json('data');
         $this->assertEquals([100000, $booking->fare], [$sum['hospital_topups'], $sum['hospital_charges']]);
 
+        $this->assertEquals(1, $this->getJson('/api/v1/admin/bookings?requester_hospital_id='.$booking->requester_hospital_id)->assertOk()->json('data.total'));
+        $this->assertEquals(0, $this->getJson('/api/v1/admin/bookings?requester_hospital_id='.$booking->hospital_id)->json('data.total'));
+        $this->assertEquals(0, $this->getJson('/api/v1/admin/payouts?payee_type=hospital&payee_id='.$booking->hospital_id)->assertOk()->json('data.total'));
+
         $wallet->update(['balance' => -2000]);
         $this->assertEquals(1, $this->getJson('/api/v1/admin/finance/hospital-wallets?filter=owing')->json('data.total'));
         $this->assertEquals(2000, $this->getJson('/api/v1/admin/finance/summary')->json('data.hospital_owing'));

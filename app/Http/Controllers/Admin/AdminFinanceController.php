@@ -132,6 +132,8 @@ class AdminFinanceController extends AdminController
     {
         $payouts = Payout::withCount('earnings')
             ->when($request->status, fn($q, $s) => $q->where('status', $s))
+            ->when($request->payee_type, fn($q, $t) => $q->where('payee_type', $t))
+            ->when($request->payee_id, fn($q, $id) => $q->where('payee_id', $id))
             ->orderByRaw("case status when 'requested' then 0 else 1 end")
             ->latest()
             ->paginate($this->perPage($request));

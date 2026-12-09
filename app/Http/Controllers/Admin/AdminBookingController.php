@@ -34,6 +34,7 @@ class AdminBookingController extends AdminController
             // Website requests waiting for a call-back have their own queue, so they aren't "unassigned".
             ->when($request->boolean('unassigned'), fn($q) => $q->whereNull('hospital_id')->whereNull('provider_id')->where('source', '!=', 'web'))
             ->when($request->hospital_id, fn($q, $id) => $q->where('hospital_id', $id))
+            ->when($request->requester_hospital_id, fn($q, $id) => $q->where('requester_hospital_id', $id))
             ->when($request->provider_id, fn($q, $id) => $q->where('provider_id', $id))
             ->when($request->patient_id, fn($q, $id) => $q->where('patient_id', $id))
             ->when($request->search, fn($q, $s) => $q->where(fn($q) => $q
