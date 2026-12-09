@@ -12,7 +12,8 @@ use Throwable;
  * /api/deploy — run after "Update from Remote" in cPanel (there is no cPanel Terminal).
  * Reloads settings and runs database migrations. Protected by DEPLOY_KEY in .env, which is
  * read straight from the file so a newly added key works even while config is cached.
- * Only the fixed steps below can run; nothing is taken from the request except the key.
+ * Only the fixed steps and tasks below can run; the request only picks one of them by name.
+ * One-off tasks (e.g. clearing test bookings) live here too, so nothing needs a cron job.
  */
 class DeployController extends Controller
 {
@@ -21,6 +22,12 @@ class DeployController extends Controller
         ['route:clear', []],
         ['view:clear', []],
         ['migrate', ['--force' => true]],
+    ];
+
+    /** One-off tasks: name => [button label, steps]. Tasks marked 'confirm' need DELETE typed in. */
+    private const TASKS = [
+        'bookings-preview' => ['label' => 'Preview test bookings to clear', 'steps' => [['fobtad:clear-test-bookings', []]]],
+        'bookings-clear'   => ['label' => 'Clear test bookings', 'confirm' => true, 'steps' => [['fobtad:clear-test-bookings', ['--confirm' => true]]]],
     ];
 
     public function form()
@@ -40,12 +47,23 @@ class DeployController extends Controller
             return response($this->page(null, 'Wrong deploy key.'), 403)->header('Content-Type', 'text/html; charset=utf-8');
         }
 
+        $task = (string) $request->input('task', 'deploy');
+        if ($task !== 'deploy' && !isset(self::TASKS[$task])) {
+            return response($this->page(null, 'Unknown task.'), 422)->header('Content-Type', 'text/html; charset=utf-8');
+        }
+        if (!empty(self::TASKS[$task]['confirm']) && $request->input('confirm') !== 'DELETE') {
+            return response($this->page(null, 'Type DELETE in the box to confirm "' . self::TASKS[$task]['label'] . '". Nothing was changed.'), 422)
+                ->header('Content-Type', 'text/html; charset=utf-8');
+        }
+        $steps = $task === 'deploy' ? self::STEPS : self::TASKS[$task]['steps'];
+
         $output = [];
         $ok = true;
-        foreach (self::STEPS as [$command, $args]) {
+        foreach ($steps as [$command, $args]) {
             try {
                 $code = Artisan::call($command, $args);
-                $output[] = "$ php artisan {$command}\n" . trim(Artisan::output());
+                $flags = implode(' ', array_keys(array_filter($args, fn($v) => $v === true)));
+                $output[] = "$ php artisan {$command}" . ($flags ? " {$flags}" : '') . "\n" . trim(Artisan::output());
                 if ($code !== 0) {
                     $ok = false;
                     break;
@@ -57,10 +75,15 @@ class DeployController extends Controller
             }
         }
 
-        Log::info('Deploy page run', ['ip' => $request->ip(), 'ok' => $ok]);
+        Log::info('Deploy page run', ['ip' => $request->ip(), 'task' => $task, 'ok' => $ok]);
 
         return response($this->page(implode("\n\n", $output), $ok ? null : 'A step failed. Nothing after it ran. See the output.'), $ok ? 200 : 500)
             ->header('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    private function label(string $task): string
+    {
+        return e(self::TASKS[$task]['label']);
     }
 
     private function deployKey(): ?string
@@ -86,13 +109,20 @@ class DeployController extends Controller
 <meta name="robots" content="noindex"><title>FOBTAD API deploy</title>
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#042C53}
 input,button{font-size:15px;padding:10px 12px;border-radius:8px;border:1px solid #c9d3dd}button{background:#042C53;color:#fff;border:none;cursor:pointer}
+.ghost{background:#fff;color:#042C53;border:1px solid #042C53}.danger{background:#A32D2D}.row{margin-bottom:14px}h2{margin-top:32px}
 input{width:100%;box-sizing:border-box;margin:8px 0 12px}pre{background:#f4f6f7;padding:14px;border-radius:8px;white-space:pre-wrap;font-size:13px}
 .err{color:#A32D2D;font-weight:600}p{color:#3D5A7A;line-height:1.5}</style></head><body>
 <h1>FOBTAD API deploy</h1>
 <p>Run this after <b>Update from Remote</b> in cPanel. It reloads settings and applies any database changes (migrations).</p>
 {$err}
 <form method="post" action=""><label>Deploy key<input type="password" name="key" autocomplete="current-password" required></label>
-<button type="submit">Run deploy</button></form>
+<button type="submit" name="task" value="deploy">Run deploy</button>
+<h2>One-off tasks</h2>
+<p><b>Clear test bookings:</b> deletes every booking with its trips, payments, earnings and booking notifications, and frees crews and vehicles. Patients, partners and wallet balances stay. Preview first; clearing takes an encrypted backup before it deletes anything.</p>
+<div class="row"><button type="submit" name="task" value="bookings-preview" class="ghost">{$this->label('bookings-preview')}</button></div>
+<label>To clear, type DELETE<input type="text" name="confirm" autocomplete="off" placeholder="DELETE"></label>
+<button type="submit" name="task" value="bookings-clear" class="danger">{$this->label('bookings-clear')}</button>
+</form>
 {$out}
 </body></html>
 HTML;

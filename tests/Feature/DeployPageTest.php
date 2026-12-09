@@ -60,4 +60,19 @@ class DeployPageTest extends TestCase
         $this->get('/api/run-migrate?key=fobtad2026')->assertNotFound();
         $this->get('/api/clear-cache')->assertNotFound();
     }
+
+    public function test_clear_bookings_needs_delete_typed_and_preview_changes_nothing(): void
+    {
+        $this->key(str_repeat('k', 40));
+        $hospital = \App\Models\Hospital::create(['name' => 'H', 'email' => 'h@t.test', 'phone' => '1', 'address' => 'Lagos', 'status' => 'active']);
+        $patient = \App\Models\Patient::create(['first_name' => 'P', 'last_name' => 'A', 'email' => 'p@t.test', 'phone' => '01', 'password' => 'x']);
+        \App\Models\Booking::create(['patient_id' => $patient->id, 'hospital_id' => $hospital->id, 'type' => 'emergency', 'pickup_address' => 'VI', 'fare' => 1000, 'status' => 'pending']);
+
+        $this->post('/api/deploy', ['key' => str_repeat('k', 40), 'task' => 'bookings-preview'])->assertOk()->assertSee('Bookings (all)');
+        $this->post('/api/deploy', ['key' => str_repeat('k', 40), 'task' => 'bookings-clear', 'confirm' => 'yes'])->assertStatus(422);
+        $this->post('/api/deploy', ['key' => str_repeat('k', 40), 'task' => 'rm -rf'])->assertStatus(422);
+        $this->assertEquals(1, \App\Models\Booking::count());
+        $this->post('/api/deploy', ['key' => str_repeat('b', 40), 'task' => 'bookings-clear', 'confirm' => 'DELETE'])->assertForbidden();
+        $this->assertEquals(1, \App\Models\Booking::count());
+    }
 }
