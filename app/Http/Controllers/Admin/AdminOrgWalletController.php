@@ -20,6 +20,7 @@ class AdminOrgWalletController extends AdminController
         return response()->json(['success' => true, 'data' => [
             'balance' => $wallet->balance, 'reserved' => $wallet->held, 'available' => $wallet->available(),
             'credit_limit' => $wallet->credit_limit, 'status' => $wallet->status,
+            'virtual_account' => $wallet->virtualAccounts()->where('status', 'active')->latest()->first(),
             'transactions' => $wallet->transactions()->where('status', 'success')->latest()->take(50)->get(),
         ]]);
     }
