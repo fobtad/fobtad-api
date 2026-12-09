@@ -277,6 +277,8 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.type:admin'])->grou
     Route::get('/finance/summary', [AdminFinanceController::class, 'summary']);
     Route::get('/finance/payments', [AdminFinanceController::class, 'payments']);
     Route::get('/finance/wallet-transactions', [AdminFinanceController::class, 'walletTransactions']);
+    Route::get('/finance/hospital-wallets', [AdminFinanceController::class, 'hospitalWallets']);
+    Route::get('/finance/hospital-wallet-transactions', [AdminFinanceController::class, 'hospitalWalletTransactions']);
     Route::get('/payouts', [AdminFinanceController::class, 'payouts']);
     Route::put('/payouts/{id}', [AdminFinanceController::class, 'processPayout']);
 
