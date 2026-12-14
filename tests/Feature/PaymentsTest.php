@@ -259,4 +259,49 @@ class PaymentsTest extends TestCase
         Sanctum::actingAs($this->patient);
         $this->assertEquals(150000, $this->postJson('/api/v1/bookings/estimate', ['pickup_lat' => 6.43, 'pickup_lng' => 3.42, 'destination_lat' => 6.5, 'destination_lng' => 3.38, 'ride_type' => 'standard'])->json('fare'));
     }
+
+    /** Accept a booking, then complete it with waiting time. */
+    private function completeWithWait(array $booking, int $pickup, int $dest): Booking
+    {
+        $b = Booking::create(['patient_id' => $this->patient->id, 'hospital_id' => $this->hospital->id, 'status' => 'pending', 'pickup_address' => 'VI'] + $booking);
+        $medic = Paramedic::create(['hospital_id' => $this->hospital->id, 'first_name' => 'M', 'last_name' => (string) $b->id, 'email' => "w{$b->id}@t.test", 'phone' => '1', 'status' => 'available']);
+        $amb = Ambulance::create(['hospital_id' => $this->hospital->id, 'plate_number' => "W{$b->id}", 'type' => 'standard', 'status' => 'available']);
+        Sanctum::actingAs($this->staff);
+        $this->putJson("/api/v1/hospital/bookings/{$b->id}/accept", ['paramedic_id' => $medic->id, 'ambulance_id' => $amb->id])->assertOk();
+        $this->putJson("/api/v1/hospital/bookings/{$b->id}/complete", ['pickup_wait_minutes' => $pickup, 'destination_wait_minutes' => $dest])->assertOk();
+
+        return $b->fresh();
+    }
+
+    public function test_waiting_beyond_the_free_time_is_added_to_the_fare(): void
+    {
+        $this->fundWallet(1000000);
+
+        // BLS: 45 min at pickup + 10 at destination = 25 min over the 20 free at each → 1 hour at ₦15,000 + 10%.
+        $bls = $this->completeWithWait(['type' => 'emergency', 'fare' => 165000], 45, 10);
+        $this->assertEquals([16500, 181500, 45, 10], [$bls->waiting_charge, $bls->fare, $bls->wait_pickup_minutes, $bls->wait_destination_minutes]);
+        $this->assertEquals([165000, 16500], [$bls->earning->net, $bls->earning->commission]);
+        $this->assertSame('paid', $bls->payment_status);
+
+        // ALS: 100 + 30 = 90 min over → 2 started hours at ₦25,000 + 10%.
+        $als = $this->completeWithWait(['type' => 'scheduled', 'ride_type' => 'advanced', 'fare' => 220000], 100, 30);
+        $this->assertEquals([55000, 275000], [$als->waiting_charge, $als->fare]);
+
+        // Within the free time, or a service with no waiting rate: nothing added.
+        $this->assertEquals(0, $this->completeWithWait(['type' => 'emergency', 'fare' => 165000], 20, 20)->waiting_charge);
+        $this->assertEquals(0, $this->completeWithWait(['type' => 'scheduled', 'ride_type' => 'wheelchair', 'fare' => 11000], 90, 0)->waiting_charge);
+        $this->assertEquals(0, $this->completeWithWait(['type' => 'emergency', 'fare' => 165000], 0, 0)->waiting_charge);
+    }
+
+    public function test_waiting_rates_are_set_in_admin_settings(): void
+    {
+        Sanctum::actingAs(\App\Models\Admin::create(['first_name' => 'S', 'last_name' => 'A', 'email' => 'sw@fobtad.test', 'password' => Hash::make('secret12345'), 'role' => 'super_admin']));
+        $this->putJson('/api/v1/admin/settings', ['waiting' => ['free_minutes' => 30, 'standard' => 10000]])->assertStatus(422);
+        $this->putJson('/api/v1/admin/settings', ['waiting' => ['free_minutes' => 30, 'standard' => 10000, 'advanced' => 20000]])
+            ->assertOk()->assertJsonPath('data.waiting.free_minutes', 30);
+
+        $this->fundWallet(1000000);
+        $b = $this->completeWithWait(['type' => 'emergency', 'fare' => 165000], 50, 0); // 20 min over 30 free → 1 hour
+        $this->assertEquals(11000, $b->waiting_charge);
+    }
 }

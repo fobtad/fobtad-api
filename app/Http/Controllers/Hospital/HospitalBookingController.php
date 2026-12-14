@@ -198,15 +198,29 @@ class HospitalBookingController extends Controller
 
     public function complete(Request $request, $id)
     {
-        $booking = DB::transaction(function () use ($request, $id) {
+        $wait = $request->validate([
+            'pickup_wait_minutes'      => 'nullable|integer|min:0|max:1440',
+            'destination_wait_minutes' => 'nullable|integer|min:0|max:1440',
+        ]);
+
+        $booking = DB::transaction(function () use ($request, $id, $wait) {
             $booking = $this->query($request)
                 ->whereIn('status', Booking::ACTIVE_STATUSES)
                 ->lockForUpdate()
                 ->findOrFail($id);
 
+            // Waiting beyond the free allowance is added to the fare before anyone is charged.
+            $pickup = (int) ($wait['pickup_wait_minutes'] ?? 0);
+            $dest   = (int) ($wait['destination_wait_minutes'] ?? 0);
+            [$charge] = \App\Services\FareCalculator::waitingCharge($booking, $pickup, $dest);
+
             $booking->update([
-                'status'       => 'completed',
-                'completed_at' => now(),
+                'status'                   => 'completed',
+                'completed_at'             => now(),
+                'wait_pickup_minutes'      => $pickup,
+                'wait_destination_minutes' => $dest,
+                'waiting_charge'           => $charge,
+                'fare'                     => $charge > 0 ? (float) $booking->fare + $charge : $booking->fare,
             ]);
 
             $booking->releaseCrew(countTrip: true);

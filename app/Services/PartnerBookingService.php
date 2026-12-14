@@ -141,6 +141,10 @@ class PartnerBookingService
             'fare'               => (float) $booking->fare,
             'currency'           => 'NGN',
             'payment_status'     => $booking->payment_status,
+            'waiting'            => $booking->waiting_charge > 0 ? [
+                'pickup_minutes' => $booking->wait_pickup_minutes, 'destination_minutes' => $booking->wait_destination_minutes,
+                'charge' => (float) $booking->waiting_charge,
+            ] : null,
             'pickup'             => ['address' => $booking->pickup_address, 'latitude' => $booking->pickup_latitude, 'longitude' => $booking->pickup_longitude],
             'destination'        => $booking->destination_address ? ['address' => $booking->destination_address, 'latitude' => $booking->destination_latitude, 'longitude' => $booking->destination_longitude] : null,
             'assigned_hospital'  => $booking->hospital ? ['name' => $booking->hospital->name, 'phone' => $booking->hospital->phone] : null,

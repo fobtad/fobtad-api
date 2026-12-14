@@ -28,6 +28,9 @@ class PlatformSetting extends Model
         'commission_percent' => 10,
         'commission_mode'    => 'markup',
         'cancellation_fee'   => 0,
+        // Waiting at the pickup or destination: free minutes at each stop, then per started
+        // hour (paid to the team; the customer pays it plus commission when that's added on top).
+        'waiting' => ['free_minutes' => 20, 'standard' => 15000, 'advanced' => 25000],
         'payout_interval_days' => 7,
         // Hospitals requesting ambulances through the partner API (B2B rate card)
         'partner_cancellation_fee' => 0,
@@ -67,12 +70,15 @@ class PlatformSetting extends Model
         static::updateOrCreate(['key' => $key], ['value' => ['v' => $value]]);
     }
 
-    /** What the customer pays for a partner rate, rounded up to the nearest ₦100. */
-    public static function customerPrice(float $partnerAmount): float
+    /**
+     * What the customer pays for a partner rate, rounded up to the nearest ₦100.
+     * Pass a booking's own commission terms to price extras on an existing trip.
+     */
+    public static function customerPrice(float $partnerAmount, ?string $mode = null, ?float $percent = null): float
     {
-        $price = static::get('commission_mode') === 'markup'
-            ? $partnerAmount * (1 + (float) static::get('commission_percent') / 100)
-            : $partnerAmount;
+        $mode    ??= static::get('commission_mode');
+        $percent ??= (float) static::get('commission_percent');
+        $price = $mode === 'markup' ? $partnerAmount * (1 + $percent / 100) : $partnerAmount;
 
         return (float) (ceil(round($price, 2) / 100) * 100);
     }
