@@ -6,8 +6,9 @@ use App\Models\Hospital;
 use App\Models\PlatformSetting;
 
 /**
- * Fixed fares from the admin-editable rate card: base + per_km × distance,
- * never below the floor, rounded up to the nearest ₦100.
+ * Fixed fares from the admin-editable rate card: base + per_km × distance, never below
+ * the floor. The rate card is what the partner is paid; PlatformSetting::customerPrice()
+ * adds FOBTAD's commission when it's charged on top, and rounds up to the nearest ₦100.
  */
 class FareCalculator
 {
@@ -34,7 +35,7 @@ class FareCalculator
         $rate = PlatformSetting::get('rates')[$rateKey] ?? PlatformSetting::DEFAULTS['rates']['standard'];
         $raw  = $rate['base'] + max(0, $distanceKm) * $rate['per_km'];
 
-        return (float) (ceil(max($rate['floor'], $raw) / 100) * 100);
+        return PlatformSetting::customerPrice(max($rate['floor'], $raw));
     }
 
     /**
@@ -61,7 +62,7 @@ class FareCalculator
         $rate  = $rates[$ambulanceType ?? ''] ?? $rates[$type] ?? $rates['standard'] ?? PlatformSetting::DEFAULTS['partner_rates']['standard'];
         $raw   = $rate['base'] + max(0, $distanceKm) * $rate['per_km'];
 
-        return (float) (ceil(max($rate['floor'], $raw) / 100) * 100);
+        return PlatformSetting::customerPrice(max($rate['floor'], $raw));
     }
 
     public static function forBooking(string $type, ?string $rideType, ?float $pLat, ?float $pLng, ?float $dLat, ?float $dLng, ?Hospital $hospital = null): float

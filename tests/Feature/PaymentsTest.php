@@ -97,12 +97,12 @@ class PaymentsTest extends TestCase
         \App\Models\Provider::create(['company_name' => 'T', 'email' => 't@t.test', 'phone' => '1', 'address' => 'x', 'status' => 'active', 'services' => ['towing']]);
         $id = $this->postJson('/api/v1/bookings/towing', ['pickup_address' => 'A', 'destination_address' => 'B', 'issue_type' => 'Breakdown',
             'truck_type' => 'flatbed', 'vehicle_make' => 'Kia', 'vehicle_plate' => 'X1'])->assertCreated()->json('data.booking_id');
-        $this->assertEquals(20000, Booking::find($id)->fare);
+        $this->assertEquals(23000, Booking::find($id)->fare); // ₦20,000 to the company + 15% on top
 
         $this->fundWallet(50000);
-        $booking = $this->completeBooking(10000);
+        $booking = $this->completeBooking(11500);
         $this->assertEquals(1500, $booking->earning->commission);
-        $this->assertEquals(8500, $booking->earning->net);
+        $this->assertEquals(10000, $booking->earning->net);
     }
 
     public function test_completion_charges_wallet_and_credits_hospital(): void
@@ -112,7 +112,7 @@ class PaymentsTest extends TestCase
 
         $this->assertSame('paid', $booking->payment_status);
         $this->assertEquals(8000, $wallet->fresh()->balance);
-        $this->assertEquals(10800, Earning::where('booking_id', $booking->id)->value('net')); // 10% commission
+        $this->assertEquals(round(12000 / 1.1, 2), Earning::where('booking_id', $booking->id)->value('net')); // 10% added on top
     }
 
     public function test_shortfall_is_paid_by_card_once(): void
@@ -204,19 +204,59 @@ class PaymentsTest extends TestCase
     public function test_weekly_payout_request(): void
     {
         $this->fundWallet(30000);
-        $this->completeBooking(10000);
-        $this->completeBooking(10000);
+        $this->completeBooking(11000);
+        $this->completeBooking(11000);
 
         Sanctum::actingAs($this->staff);
-        $this->getJson('/api/v1/hospital/earnings')->assertOk()->assertJsonPath('data.available', 18000);
+        $this->getJson('/api/v1/hospital/earnings')->assertOk()->assertJsonPath('data.available', 20000);
 
         $this->postJson('/api/v1/hospital/payouts')->assertStatus(422); // no bank yet
         $this->putJson('/api/v1/hospital/bank-account', ['bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'H Hospital'])->assertOk();
 
-        $this->postJson('/api/v1/hospital/payouts')->assertCreated()->assertJsonPath('data.amount', 18000);
-        $this->getJson('/api/v1/hospital/earnings')->assertJsonPath('data.available', 0)->assertJsonPath('data.pending_payout', 18000);
+        $this->postJson('/api/v1/hospital/payouts')->assertCreated()->assertJsonPath('data.amount', 20000);
+        $this->getJson('/api/v1/hospital/earnings')->assertJsonPath('data.available', 0)->assertJsonPath('data.pending_payout', 20000);
 
-        $this->completeBooking(10000);
+        $this->completeBooking(11000);
         $this->postJson('/api/v1/hospital/payouts')->assertStatus(422); // one per week
+    }
+
+    public function test_rate_card_is_paid_to_the_team_and_commission_is_added_on_top(): void
+    {
+        Sanctum::actingAs($this->patient);
+        $trip = ['pickup_lat' => 6.43, 'pickup_lng' => 3.42, 'destination_lat' => 6.60, 'destination_lng' => 3.35];
+
+        // BLS ₦150,000 and ALS ₦200,000 per trip, whatever the distance, plus 10%.
+        $this->assertEquals(165000, $this->postJson('/api/v1/bookings/estimate', [...$trip, 'ride_type' => 'standard'])->json('fare'));
+        $this->assertEquals(220000, $this->postJson('/api/v1/bookings/estimate', [...$trip, 'ride_type' => 'advanced'])->json('fare'));
+
+        $this->fundWallet(200000);
+        $booking = $this->completeBooking(165000);
+        $this->assertEquals([150000, 15000], [$booking->earning->net, $booking->earning->commission]);
+    }
+
+    public function test_each_booking_keeps_the_commission_terms_it_was_made_under(): void
+    {
+        $old = Booking::create(['patient_id' => $this->patient->id, 'type' => 'emergency', 'status' => 'pending', 'pickup_address' => 'VI', 'fare' => 10000, 'commission_mode' => 'deduct']);
+        $this->assertEquals(10, $old->commission_percent);
+
+        PlatformSetting::put('commission_percent', 20);
+        $this->fundWallet(200000);
+        $booking = $this->completeBooking(165000);            // made at 20% on top
+        $this->assertEquals([137500, 27500], [$booking->earning->net, $booking->earning->commission]);
+
+        // The earlier booking still splits the old way: 10% taken out of the fare.
+        $old->update(['hospital_id' => $this->hospital->id, 'status' => 'completed', 'payment_status' => 'paid', 'amount_paid' => 10000]);
+        app(\App\Services\PaymentService::class)->markPaidIfComplete($old->fresh());
+        $this->assertEquals([9000, 1000], [$old->earning()->first()->net, $old->earning()->first()->commission]);
+    }
+
+    public function test_admin_can_switch_how_commission_is_charged(): void
+    {
+        Sanctum::actingAs(\App\Models\Admin::create(['first_name' => 'S', 'last_name' => 'A', 'email' => 'sa@fobtad.test', 'password' => Hash::make('secret12345'), 'role' => 'super_admin']));
+        $this->putJson('/api/v1/admin/settings', ['commission_mode' => 'bogus'])->assertStatus(422);
+        $this->putJson('/api/v1/admin/settings', ['commission_mode' => 'deduct'])->assertOk()->assertJsonPath('data.commission_mode', 'deduct');
+
+        Sanctum::actingAs($this->patient);
+        $this->assertEquals(150000, $this->postJson('/api/v1/bookings/estimate', ['pickup_lat' => 6.43, 'pickup_lng' => 3.42, 'destination_lat' => 6.5, 'destination_lng' => 3.38, 'ride_type' => 'standard'])->json('fare'));
     }
 }

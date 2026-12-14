@@ -110,7 +110,7 @@ class WebRequestTest extends TestCase
 
         $this->putJson("/api/v1/admin/bookings/{$booking->id}/dispatch", ['hospital_id' => $als->id, 'care_level' => 'advanced'])->assertOk();
         $this->assertSame('advanced', $booking->fresh()->ride_type);
-        $this->assertSame(15000.0, (float) $booking->fresh()->fare);
+        $this->assertSame(220000.0, (float) $booking->fresh()->fare); // ALS ₦200,000 + 10%
 
         $this->postJson('/api/v1/web/emergency', [...self::REQUEST, 'phone' => '08035550000', 'latitude' => null, 'longitude' => null]);
         $typed = Booking::where('pickup_address', self::REQUEST['address'])->latest('id')->first();

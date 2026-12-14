@@ -109,7 +109,7 @@ class AdminPortalTest extends TestCase
 
         $this->assertEquals(12, PlatformSetting::get('commission_percent'));
         $this->assertEquals(9000, PlatformSetting::get('rates')['flatbed']['base']);
-        $this->assertEquals(5000, PlatformSetting::get('rates')['advanced']['base']); // untouched
+        $this->assertEquals(200000, PlatformSetting::get('rates')['advanced']['base']); // untouched
 
         $this->putJson('/api/v1/admin/settings', ['rates' => ['bogus' => ['base' => 1, 'per_km' => 1, 'floor' => 1]]])->assertStatus(422);
     }

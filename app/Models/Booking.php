@@ -22,7 +22,7 @@ class Booking extends Model
         'incident_type', 'ride_type', 'is_high_risk', 'needs_wheelchair',
         'weeks_pregnant', 'notes', 'scheduled_at', 'confirmed_at',
         'accepted_at', 'completed_at', 'cancelled_at', 'cancellation_reason',
-        'fare', 'payment_status', 'amount_paid', 'rating', 'rating_comment',
+        'fare', 'commission_percent', 'commission_mode', 'payment_status', 'amount_paid', 'rating', 'rating_comment',
     ];
 
     /** Statuses where a crew is out on the job. */
@@ -42,6 +42,7 @@ class Booking extends Model
         'needs_wheelchair'      => 'boolean',
         'weeks_pregnant'        => 'integer',
         'fare'                  => 'float',
+        'commission_percent'    => 'float',
         'amount_paid'           => 'float',
         'rating'                => 'integer',
         'scheduled_at'          => 'datetime',
@@ -55,6 +56,9 @@ class Booking extends Model
     {
         parent::boot();
         static::creating(function ($booking) {
+            // Commission terms at booking time, so a later settings change doesn't alter this trip's split.
+            $booking->commission_percent ??= (float) PlatformSetting::get('commission_percent');
+            $booking->commission_mode ??= PlatformSetting::get('commission_mode');
             $booking->reference = strtoupper(substr($booking->type, 0, 3))
                 . '-' . date('Y') . '-' . str_pad(rand(1, 99999), 5, '0', STR_PAD_LEFT);
         });

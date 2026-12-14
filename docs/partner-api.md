@@ -29,7 +29,7 @@ If a key is lost or exposed, revoke it in the portal and create a new one. Revok
 
 - **Emergency** requests go ahead even when your available balance is short, up to the emergency credit limit FOBTAD has agreed with you. Your balance may then go below zero until you top up.
 - **Scheduled** and **maternal** requests need the full fare available, otherwise they are refused with `402`.
-- Fares come from FOBTAD's hospital rate card. Use `POST /quote` to see the price before you request.
+- Fares come from FOBTAD's hospital rate card and are a flat price per trip: currently ₦165,000 for a BLS (standard) ambulance, including emergency and maternal requests, and ₦220,000 for an ALS (advanced) ambulance. Use `POST /quote` to see the price before you request.
 
 ## 3. Endpoints
 
@@ -39,7 +39,7 @@ If a key is lost or exposed, revoke it in the portal and create a new one. Revok
 {
   "success": true,
   "data": {
-    "balance": 250000, "reserved": 15000, "available": 235000,
+    "balance": 500000, "reserved": 165000, "available": 335000,
     "credit_limit": 100000, "currency": "NGN", "status": "active"
   }
 }
@@ -57,7 +57,7 @@ Price a trip without booking it.
 | `destination_latitude`, `destination_longitude` | number | no | For transfers |
 
 ```json
-{ "success": true, "data": { "fare": 15000, "currency": "NGN", "type": "emergency", "ambulance_type": null } }
+{ "success": true, "data": { "fare": 165000, "currency": "NGN", "type": "emergency", "ambulance_type": null } }
 ```
 
 ### `POST /requests`
@@ -124,7 +124,7 @@ Optional body: `{ "reason": "Patient stabilised" }`. You can cancel while a requ
   "status": "en_route",
   "type": "emergency",
   "ambulance_type": null,
-  "fare": 15000,
+  "fare": 165000,
   "currency": "NGN",
   "payment_status": "unpaid",
   "pickup": { "address": "12 Allen Avenue, Ikeja", "latitude": 6.6018, "longitude": 3.3515 },

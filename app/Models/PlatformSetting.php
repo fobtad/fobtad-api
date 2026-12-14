@@ -16,28 +16,36 @@ class PlatformSetting extends Model
     protected $fillable   = ['key', 'value'];
     protected $casts      = ['value' => 'array'];
 
-    /** Defaults used until an admin changes them. Towing rates are placeholders. */
+    /**
+     * Defaults used until an admin changes them. Towing rates are placeholders.
+     * Rates are what the ambulance team / towing company is paid. With commission_mode
+     * "markup" the customer pays that plus commission_percent; with "deduct" the customer
+     * pays the rate and FOBTAD's commission comes out of it.
+     * Ambulance rates (BLS ₦150,000 / ALS ₦200,000 per trip) are from the first ambulance
+     * company's rate card, December 2026.
+     */
     public const DEFAULTS = [
         'commission_percent' => 10,
+        'commission_mode'    => 'markup',
         'cancellation_fee'   => 0,
         'payout_interval_days' => 7,
         // Hospitals requesting ambulances through the partner API (B2B rate card)
         'partner_cancellation_fee' => 0,
         'partner_rates' => [
-            'emergency'  => ['base' => 5000, 'per_km' => 450, 'floor' => 15000],
-            'standard'   => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],
-            'advanced'   => ['base' => 5000, 'per_km' => 450, 'floor' => 15000],
+            'emergency'  => ['base' => 150000, 'per_km' => 0, 'floor' => 150000],
+            'standard'   => ['base' => 150000, 'per_km' => 0, 'floor' => 150000],
+            'advanced'   => ['base' => 200000, 'per_km' => 0, 'floor' => 200000],
             'wheelchair' => ['base' => 4000, 'per_km' => 320, 'floor' => 10000],
-            'maternal'   => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],
+            'maternal'   => ['base' => 150000, 'per_km' => 0, 'floor' => 150000],
         ],
         'rates' => [
             // Ambulance rides (ride_type)
-            'standard'       => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],
-            'advanced'       => ['base' => 5000, 'per_km' => 450, 'floor' => 15000],
+            'standard'       => ['base' => 150000, 'per_km' => 0, 'floor' => 150000], // BLS, per trip
+            'advanced'       => ['base' => 200000, 'per_km' => 0, 'floor' => 200000], // ALS, per trip
             'wheelchair'     => ['base' => 4000, 'per_km' => 320, 'floor' => 10000],
-            // Booking types without a ride type
-            'emergency'      => ['base' => 5000, 'per_km' => 450, 'floor' => 15000],
-            'maternal'       => ['base' => 3000, 'per_km' => 250, 'floor' => 8000],
+            // Booking types without a ride type (BLS unless a care level is chosen)
+            'emergency'      => ['base' => 150000, 'per_km' => 0, 'floor' => 150000],
+            'maternal'       => ['base' => 150000, 'per_km' => 0, 'floor' => 150000],
             'mortuary'       => ['base' => 5000, 'per_km' => 300, 'floor' => 15000],
             // Towing (truck type)
             'flatbed'        => ['base' => 10000, 'per_km' => 500, 'floor' => 15000],
@@ -57,6 +65,16 @@ class PlatformSetting extends Model
     public static function put(string $key, mixed $value): void
     {
         static::updateOrCreate(['key' => $key], ['value' => ['v' => $value]]);
+    }
+
+    /** What the customer pays for a partner rate, rounded up to the nearest ₦100. */
+    public static function customerPrice(float $partnerAmount): float
+    {
+        $price = static::get('commission_mode') === 'markup'
+            ? $partnerAmount * (1 + (float) static::get('commission_percent') / 100)
+            : $partnerAmount;
+
+        return (float) (ceil(round($price, 2) / 100) * 100);
     }
 
     public static function snapshot(): array
