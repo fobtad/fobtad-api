@@ -65,6 +65,30 @@ class FareCalculator
         return PlatformSetting::customerPrice(max($rate['floor'], $raw));
     }
 
+    /**
+     * Waiting charge for a BLS/ALS ambulance trip (emergency and maternal count as BLS):
+     * the first free_minutes at each stop are free, then every started hour is charged.
+     * Returns [what the customer pays, what the team is paid]. Other services: no charge.
+     */
+    public static function waitingCharge(\App\Models\Booking $booking, int $pickupMinutes, int $destinationMinutes): array
+    {
+        if ($booking->type === 'towing' || $booking->type === 'mortuary' || in_array($booking->ride_type, ['wheelchair', 'neonatal'], true)) {
+            return [0.0, 0.0];
+        }
+
+        $terms    = PlatformSetting::get('waiting');
+        $free     = (int) ($terms['free_minutes'] ?? 0);
+        $billable = max(0, $pickupMinutes - $free) + max(0, $destinationMinutes - $free);
+        if ($billable === 0) {
+            return [0.0, 0.0];
+        }
+
+        $perHour = (float) ($booking->ride_type === 'advanced' ? $terms['advanced'] : $terms['standard']);
+        $team    = (int) ceil($billable / 60) * $perHour;
+
+        return [PlatformSetting::customerPrice($team, $booking->commission_mode, $booking->commission_percent), $team];
+    }
+
     public static function forBooking(string $type, ?string $rideType, ?float $pLat, ?float $pLng, ?float $dLat, ?float $dLng, ?Hospital $hospital = null): float
     {
         return static::fare(static::rateKey($type, $rideType), static::distanceKm($pLat, $pLng, $dLat, $dLng, $hospital));

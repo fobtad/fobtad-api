@@ -22,7 +22,7 @@ class Booking extends Model
         'incident_type', 'ride_type', 'is_high_risk', 'needs_wheelchair',
         'weeks_pregnant', 'notes', 'scheduled_at', 'confirmed_at',
         'accepted_at', 'completed_at', 'cancelled_at', 'cancellation_reason',
-        'fare', 'commission_percent', 'commission_mode', 'payment_status', 'amount_paid', 'rating', 'rating_comment',
+        'fare', 'commission_percent', 'commission_mode', 'wait_pickup_minutes', 'wait_destination_minutes', 'waiting_charge', 'payment_status', 'amount_paid', 'rating', 'rating_comment',
     ];
 
     /** Statuses where a crew is out on the job. */
@@ -43,6 +43,7 @@ class Booking extends Model
         'weeks_pregnant'        => 'integer',
         'fare'                  => 'float',
         'commission_percent'    => 'float',
+        'waiting_charge'        => 'float',
         'amount_paid'           => 'float',
         'rating'                => 'integer',
         'scheduled_at'          => 'datetime',

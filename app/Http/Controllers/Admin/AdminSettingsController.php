@@ -30,6 +30,10 @@ class AdminSettingsController extends AdminController
             'commission_mode'      => 'sometimes|in:markup,deduct',
             'cancellation_fee'     => 'sometimes|numeric|min:0|max:100000',
             'payout_interval_days' => 'sometimes|integer|min:1|max:31',
+            'waiting'              => 'sometimes|array',
+            'waiting.free_minutes' => 'required_with:waiting|integer|min:0|max:240',
+            'waiting.standard'     => 'required_with:waiting|numeric|min:0|max:1000000',
+            'waiting.advanced'     => 'required_with:waiting|numeric|min:0|max:1000000',
             'rates'                => 'sometimes|array',
             'rates.*'              => 'array',
             'rates.*.base'         => 'required_with:rates|numeric|min:0',
@@ -67,7 +71,10 @@ class AdminSettingsController extends AdminController
         }
 
         foreach ($data as $key => $value) {
-            if ($key === 'commission_mode') {
+            if ($key === 'waiting') {
+                $value = ['free_minutes' => (int) $value['free_minutes'], 'standard' => (float) $value['standard'], 'advanced' => (float) $value['advanced']];
+            }
+            if ($key === 'commission_mode' || $key === 'waiting') {
                 PlatformSetting::put($key, $value);
                 continue;
             }

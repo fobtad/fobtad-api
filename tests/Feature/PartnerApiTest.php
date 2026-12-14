@@ -111,11 +111,13 @@ class PartnerApiTest extends TestCase
         $amb = Ambulance::create(['hospital_id' => $this->partner->id, 'plate_number' => 'LAG-1', 'type' => 'standard', 'status' => 'available']);
         Sanctum::actingAs($this->partnerStaff);
         $this->putJson("/api/v1/hospital/bookings/{$booking->id}/accept", ['paramedic_id' => $medic->id, 'ambulance_id' => $amb->id])->assertOk();
-        $this->putJson("/api/v1/hospital/bookings/{$booking->id}/complete")->assertOk();
+        $this->putJson("/api/v1/hospital/bookings/{$booking->id}/complete", ['pickup_wait_minutes' => 50])->assertOk();
         $this->app['auth']->forgetGuards();
 
+        // The hospital is charged the fare plus 30 min of waiting beyond the free 20 (1 hour BLS, + 10%).
         $wallet->refresh();
-        $this->assertEquals([1000000 - $fare, 0], [$wallet->balance, $wallet->held]);
+        $this->assertEquals([1000000 - $fare - 16500, 0], [$wallet->balance, $wallet->held]);
+        $this->api('GET', '/requests/HMS-1')->assertJsonPath('data.waiting.charge', 16500)->assertJsonPath('data.fare', $fare + 16500);
         $this->api('GET', '/requests/HMS-1')->assertOk()->assertJsonPath('data.status', 'completed')
             ->assertJsonPath('data.payment_status', 'paid')->assertJsonPath('data.crew.ambulance.plate_number', 'LAG-1');
         $this->assertEquals($this->partner->id, Earning::first()->payee_id);

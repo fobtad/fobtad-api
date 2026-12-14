@@ -23,7 +23,7 @@ If a key is lost or exposed, revoke it in the portal and create a new one. Revok
 | When | What happens to your wallet |
 |---|---|
 | You create a request | The fare is **reserved**. It is still in your balance but can't be spent on other requests. |
-| The trip is completed | The fare is **charged** and the reserve is released. |
+| The trip is completed | The fare is **charged** and the reserve is released. Waiting time beyond the free allowance at the pickup or destination is added to the fare (see `waiting`). |
 | You cancel before a crew is assigned | The reserve is released. **No charge.** |
 | You cancel after a crew is assigned | A cancellation fee may be charged (set by FOBTAD); the rest is released. |
 
@@ -127,6 +127,7 @@ Optional body: `{ "reason": "Patient stabilised" }`. You can cancel while a requ
   "fare": 165000,
   "currency": "NGN",
   "payment_status": "unpaid",
+  "waiting": null,
   "pickup": { "address": "12 Allen Avenue, Ikeja", "latitude": 6.6018, "longitude": 3.3515 },
   "destination": null,
   "assigned_hospital": { "name": "Lagoon Hospital", "phone": "0800 000 0002" },
@@ -155,6 +156,8 @@ Optional body: `{ "reason": "Patient stabilised" }`. You can cancel while a requ
 | `arrived` | The crew is at the pickup |
 | `completed` | Trip finished; the fare has been charged |
 | `cancelled` | Cancelled; see `cancellation_reason` |
+
+**`waiting`:** `null`, or once the trip is completed with chargeable waiting, `{ "pickup_minutes": 45, "destination_minutes": 10, "charge": 16500 }`. The charge is already included in `fare`.
 
 **`payment_status`:** `unpaid` (fare reserved), `paid` (charged), `waived` (cancelled with no charge).
 
