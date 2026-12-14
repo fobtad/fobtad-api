@@ -27,6 +27,7 @@ class AdminSettingsController extends AdminController
 
         $data = $request->validate([
             'commission_percent'   => 'sometimes|numeric|min:0|max:50',
+            'commission_mode'      => 'sometimes|in:markup,deduct',
             'cancellation_fee'     => 'sometimes|numeric|min:0|max:100000',
             'payout_interval_days' => 'sometimes|integer|min:1|max:31',
             'rates'                => 'sometimes|array',
@@ -66,6 +67,10 @@ class AdminSettingsController extends AdminController
         }
 
         foreach ($data as $key => $value) {
+            if ($key === 'commission_mode') {
+                PlatformSetting::put($key, $value);
+                continue;
+            }
             PlatformSetting::put($key, is_numeric($value) ? (float) $value : $value);
         }
 

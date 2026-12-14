@@ -255,8 +255,13 @@ class PaymentService
             return;
         }
 
-        $percent    = (float) PlatformSetting::get('commission_percent');
-        $commission = round($booking->fare * $percent / 100, 2);
+        // Commission added on top (markup): the partner gets the fare without it.
+        // Commission taken out (deduct): the partner gets the fare less the commission.
+        $percent    = (float) ($booking->commission_percent ?? PlatformSetting::get('commission_percent'));
+        $markup     = ($booking->commission_mode ?? PlatformSetting::get('commission_mode')) === 'markup';
+        $commission = $markup
+            ? round($booking->fare - $booking->fare * 100 / (100 + $percent), 2)
+            : round($booking->fare * $percent / 100, 2);
 
         Earning::create([
             'booking_id'         => $booking->id,
